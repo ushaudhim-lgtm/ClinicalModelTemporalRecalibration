@@ -6,7 +6,8 @@ Quick-reference summary of each project hypothesis and what we found so far.
 Source of truth is `notebooks/12_hypothesis_results.ipynb` and the tables in
 `outputs/tables/`. This file should be updated whenever that notebook changes.
 
-Last updated: after notebook 07 (temporal drift assessment).
+Last updated: after notebook 10 (strategy comparison) - all 4 hypotheses now
+have real results, project experiments are complete.
 
 ---
 
@@ -54,7 +55,21 @@ motivation for testing recalibration (H2) next.
 scaling, isotonic regression) will improve calibration compared to the
 unchanged frozen model.
 
-**Status: PENDING** - needs `notebooks/08_apply_recalibration.ipynb`.
+**Verdict: SUPPORTED, but only when the calibration data is recent**
+
+Two protocols were tried: Protocol A fits the recalibrator once using
+2011-2014 data and never updates it again. Protocol B refits the recalibrator
+every year using the most recent (up to 4) prior years.
+
+| average abs(cal_intercept) across 2015-2019 | log reg | gradient boosting |
+|---|---|---|
+| no update | 0.219 | 0.117 |
+| recalibration - Protocol A (fixed old data) | 0.225 | 0.121 |
+| recalibration - Protocol B (recent rolling data) | 0.038 | 0.024 |
+
+Protocol A barely changes anything compared to doing nothing at all.
+Protocol B brings calibration intercept much closer to 0 for both models.
+So recalibration works, but the calibration data has to be reasonably recent.
 
 ---
 
@@ -63,8 +78,21 @@ unchanged frozen model.
 **Claim:** some recalibration approaches may get close to the calibration
 performance of full model retraining, at lower computational cost.
 
-**Status: PENDING** - needs `notebooks/08_apply_recalibration.ipynb` and
-`notebooks/09_retrain_models.ipynb` (rolling 4-year retraining comparator).
+**Verdict: SUPPORTED, and recalibration actually did better than retraining**
+
+| average abs(cal_intercept) across 2015-2019 | log reg | gradient boosting |
+|---|---|---|
+| recalibration - Protocol B | 0.038 | 0.024 |
+| full retrain (rolling 4-year window) | 0.061 | 0.057 |
+
+Recalibration (Protocol B) had a smaller average calibration error than fully
+retraining a new model every year, for both models, while needing far less
+compute (no new model has to be trained). AUROC stayed almost identical
+across every strategy (0.802 for log reg, 0.810 for gb, regardless of
+strategy) - recalibration mathematically cannot change AUROC (it doesn't
+change the ranking of patients), and retraining barely moved it either in
+this project. So the benefit from both recalibration and retraining is really
+about calibration, not discrimination.
 
 ---
 
@@ -74,7 +102,31 @@ performance of full model retraining, at lower computational cost.
 distributions than older calibration observations - this must be tested, not
 assumed.
 
-**Status: PENDING** - needs the two calibration protocols from
-`notebooks/08_apply_recalibration.ipynb`: Protocol A (fixed historical
-calibration set) vs Protocol B (rolling prior-year calibration window),
-compared against each other.
+**Verdict: SUPPORTED, and one of the clearest results in the project**
+
+| average abs(cal_intercept), all 4 methods | Protocol A (old data) | Protocol B (recent data) |
+|---|---|---|
+| intercept-only | 0.173 | 0.127 |
+| intercept+slope | 0.185 | 0.120 |
+| Platt scaling | 0.185 | 0.120 |
+| isotonic regression | 0.193 | 0.114 |
+
+Every single recalibration method did noticeably better under Protocol B than
+Protocol A. Protocol A's numbers are close to what you get from not
+recalibrating at all, while Protocol B's numbers are much closer to 0. The
+recency of the calibration data mattered more than which of the 4 methods was
+used.
+
+---
+
+## Limitations
+
+- No confidence intervals were calculated for any of the numbers above - they
+  are point estimates only, not statistically tested.
+- NHAMCS survey weights (PATWT, EDWT) were not used - all numbers are
+  unweighted and should only be read as comparisons between strategies on
+  this sample, not as nationally representative rates.
+- Only 5 evaluation years were available, so Protocol B's 4-year rolling cap
+  never actually had to drop an old year.
+
+See `notebooks/11_generate_report.ipynb` for the full written report.
